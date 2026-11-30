@@ -1430,8 +1430,10 @@
                     ]},
                 ]
             },
-            'FA Cup': subtitle: 'Runs from GW 19 to GW 21 (Straight knockout)'
-            'Champions League': subtitle: 'Runs from GW 23 to GW 33 (Group: Everyone plays everyone once, Knockout: Two-legged ties, Final: Single tie)'
+            'FA Cup': {
+                subtitle: 'Runs from GW 19 to GW 21 (Straight knockout)'}
+            'Champions League': {
+                subtitle: 'Runs from GW 23 to GW 33 (Group: Everyone plays everyone once, Knockout: Two-legged ties, Final: Single tie)'}
         }
 
         // , '2728': { ... } <- next season goes here
@@ -1544,12 +1546,14 @@
         return html;
     }
 
-    function sectionHTML(title, cup) {
-        return `<div class="lc-section">
-            <h3>${title}</h3>
-            ${cup ? `<div class="lc-sub">${cup.subtitle || ''}</div>${bracketHTML(cup)}` : '<div class="lc-empty">No data yet</div>'}
-        </div>`;
-    }
+function sectionHTML(title, cup) {
+    const hasBracket = cup && cup.rounds && cup.rounds.length;
+    return `<div class="lc-section">
+        <h3>${title}</h3>
+        ${cup && cup.subtitle ? `<div class="lc-sub">${cup.subtitle}</div>` : ''}
+        ${hasBracket ? bracketHTML(cup) : '<div class="lc-empty">No data yet</div>'}
+    </div>`;
+}
 
     function cupHTML(seasonId) {
         const comps = CUP_SEASONS[seasonId] || {};
