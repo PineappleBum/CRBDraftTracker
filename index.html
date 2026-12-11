@@ -1618,5 +1618,327 @@ function sectionHTML(title, cup) {
 })();
 
     </script>
+
+// =====================================================================
+// PREDICTIONS ADD-ON  -  adds a live-scored "Predictions" tab
+//
+// HOW TO USE: paste this whole block at the very bottom of your
+// existing script section, just above where it closes. Nothing else
+// in your file needs to change - every existing tab works exactly as
+// before. (It adds its own tab button, page and styles, and reuses
+// your page's existing table look.)
+//
+// DURING THE SEASON: just re-order the 'actual' list below to match
+// the live Premier League table. Every score, total and table on the
+// Predictions tab recalculates from it automatically.
+// =====================================================================
+(function () {
+
+    // ---------------------------------------------------------------
+    // 1. DATA  -  one entry per season
+    //
+    //  * actual = the live Premier League table, 1st place first, 20th
+    //    place last. Re-order it as the season goes on.
+    //  * picks  = each person's predicted final table, same order
+    //    (first item = 1st place). Use '' for a position not filled in
+    //    yet, and leave the list short or empty if they haven't started.
+    //  * Spell each team exactly the same way in every list.
+    //
+    //  TO ADD A FUTURE SEASON: copy the whole '26/27' entry, paste it
+    //  just below it (put a comma after the closing brace of the one
+    //  above), then change the key (e.g. '27/28') and swap in the data.
+    //  With two or more seasons, season buttons appear above the table
+    //  and the newest season shows first.
+    // ---------------------------------------------------------------
+    const PREDICTIONS = {
+
+        '26/27': {
+            subtitle: 'Predicted finishing positions, scored against the live table',
+            actual: [
+                'Arsenal', 'Man City, 'Liverpool', 'Brighton', 'Leeds',
+                'Brentford', 'Chelsea', 'Bournemouth', 'Hull City', 'Tottenham',
+                'Astyon Villa', 'Newcastle', 'Everton', 'Coventry', 'Notts Forest',
+                'Fulham', 'Ipswich', 'Sunderland', 'Man Utd', 'Crystal Palace'
+            ],
+            picks: {
+                'Max': [
+                    'Arsenal', 'Man City', 'Man Utd', 'Chelsea', 'Aston Villa',
+                    'Liverpool', 'Bournemouth', 'Brighton', 'Notts Forest', 'Newcastle',
+                    'Tottenham', 'Fulham', 'Brentford', 'Sunderland', 'Everton',
+                    'Leeds', 'Coventry', 'Crystal Palace', 'Ipswich', 'Hull City'
+                ],
+                'Hoops': [
+                    'Arsenal', 'Man City', 'Chelsea', 'Liverpool', 'Man Utd',
+                    'Tottenham', 'Aston Villa', 'Notts Forest', 'Sunderland', 'Newcastle',
+                    'Everton', 'Leeds', 'Brighton', 'Brentford', 'Bournemouth',
+                    'Fulham', 'Crystal Palace', 'Ipswich', 'Hull City', 'Coventry'
+                ],
+                'Ali': [
+                    'Man City', 'Arsenal', 'Chelsea', 'Liverpool', 'Tottenham',
+                    'Man Utd', 'Brighton', 'Notts Forest', 'Aston Villa', 'Newcastle',
+                    'Everton', 'Bournemouth', 'Brentford', 'Fulham', 'Sunderland',
+                    'Coventry', 'Crystal Palace', 'Leeds', 'Ipswich', 'Hull City'
+                ],
+                'CRB': [
+                    'Arsenal', 'Man City', 'Liverpool', 'Chelsea', 'Man Utd',
+                    'Tottenham', 'Aston Villa', 'Brighton', 'Fulham', 'Notts Forest',
+                    'Bournemouth', 'Leeds', 'Crystal Palace', 'Brentford', 'Everton',
+                    'Coventry', 'Newcastle', 'Sunderland', 'Ipswich', 'Hull City'
+                ],
+                'Nick': [
+                    'Arsenal', 'Chelsea', 'Man City', 'Man Utd', 'Tottenham',
+                    'Liverpool', 'Brighton', 'Bournemouth', 'Aston Villa', 'Brentford',
+                    'Notts Forest', 'Fulham', 'Crystal Palace', 'Leeds', 'Newcastle',
+                    'Sunderland', 'Coventry', 'Everton', 'Ipswich', 'Hull City'
+                ],
+                'Noggo': [
+                    'Man City', 'Arsenal', 'Man Utd', 'Liverpool', 'Chelsea',
+                    'Tottenham', 'Aston Villa', 'Newcastle', 'Sunderland', 'Notts Forest',
+                    'Bournemouth', 'Brighton', 'Everton', 'Crystal Palace', 'Brentford',
+                    'Fulham', 'Ipswich', 'Leeds', 'Coventry', 'Hull City'
+                ]
+            }
+        }
+
+        // , '27/28': { ... }   <- next season goes here
+
+    };
+
+    // ---------------------------------------------------------------
+    // 2. SCORING  -  same as the spreadsheet
+    //    A pick scores by how many places it is from the team's real
+    //    position: 0 out = 100, 1 out = 80, 2 out = 68, ... 19 out = 1.
+    //    Scores of exactly 100 / 80 / 68 are shaded gold / silver / bronze.
+    // ---------------------------------------------------------------
+    const POINTS_BY_DISTANCE = [100, 80, 68, 58, 50, 43, 37, 32, 27, 23, 19, 16, 13, 10, 8, 6, 4, 3, 2, 1];
+    const MEDAL_AT = { 100: 'gold', 80: 'silver', 68: 'bronze' };
+
+    // ---------------------------------------------------------------
+    // 3. STYLES (injected automatically, all class names start with pr-)
+    // ---------------------------------------------------------------
+    const css = `
+        .pr-wrap { width: 100%; max-width: 1200px; }
+        .pr-title { color: #cbd5e1; text-align: center; margin: 4px 0 2px; font-size: 1.1rem; }
+        .pr-sub { color: #94a3b8; text-align: center; font-size: 0.8rem; margin: 0 0 12px; }
+        .pr-seasons { display: flex; gap: 5px; background-color: #1e293b; padding: 5px; border-radius: 8px; margin: 0 auto 12px; width: 100%; max-width: 420px; box-sizing: border-box; }
+        .pr-season-btn { flex: 1; background-color: transparent; color: #94a3b8; border: none; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 0.9rem; transition: all 0.2s; }
+        .pr-season-btn:hover { color: #cbd5e1; background-color: #334155; }
+        .pr-season-btn.active { background-color: #3b82f6; color: white; }
+
+        .pr-table { table-layout: fixed; }
+        .pr-table th { background-color: #0b5394; color: #ffffff; font-weight: bold; font-size: 0.85rem; padding: 8px 6px; }
+        .pr-table td { padding: 5px 6px; height: 26px; font-size: 0.8rem; color: #e2e8f0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .pr-table td.pr-pts { text-align: center; font-weight: bold; padding: 5px 2px; }
+        .pr-table th:first-child, .pr-table td:first-child { position: sticky; left: 0; z-index: 2; text-align: center; }
+        .pr-table td:first-child { background-color: #0f172a; color: #94a3b8; font-weight: bold; font-size: 0.75rem; padding: 5px 2px; }
+        .pr-table td.pr-gold { background-color: #ffd700; color: #202124; }
+        .pr-table td.pr-silver { background-color: #dadce0; color: #202124; }
+        .pr-table td.pr-bronze { background-color: #cd7f32; color: #202124; }
+        .pr-table td.pr-dup { background-color: #f4c7c3; color: #202124; }
+        .pr-table td.pr-avg { background-color: #0b1220; color: #f1f5f9; }
+        .pr-table td.pr-act { background-color: #172033; font-weight: 600; }
+        .pr-table td.pr-scale { color: #202124; text-align: center; font-weight: bold; padding: 5px 2px; }
+        .pr-table tr.pr-total td { background-color: #0b5394; color: #ffffff; font-weight: bold; font-size: 1rem; text-align: center; }
+        .pr-table tr.pr-total td:first-child { font-size: 0.75rem; }
+        .pr-table td:nth-child(even):not(:first-child) { border-right-color: #475569; }
+
+        .pr-legend { color: #94a3b8; font-size: 0.75rem; text-align: center; margin: 4px 10px 8px; line-height: 1.9; }
+        .pr-chip { display: inline-block; padding: 0 8px; border-radius: 4px; color: #202124; font-weight: bold; margin: 0 2px; }
+        .pr-chip.gold { background-color: #ffd700; }
+        .pr-chip.silver { background-color: #dadce0; }
+        .pr-chip.bronze { background-color: #cd7f32; }
+        .pr-chip.dup { background-color: #f4c7c3; }
+        .pr-warn { background-color: #422006; border: 1px solid #a16207; color: #fde68a; border-radius: 8px; font-size: 0.78rem; padding: 8px 12px; margin: 6px 0 10px; }
+    `;
+    const styleEl = document.createElement('style');
+    styleEl.textContent = css;
+    document.head.appendChild(styleEl);
+
+    // ---------------------------------------------------------------
+    // 4. CALCULATIONS  -  recalculated every time the tab is drawn
+    // ---------------------------------------------------------------
+    function esc(v) {
+        return String(v === null || v === undefined ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function norm(t) { return String(t === null || t === undefined ? '' : t).trim().toLowerCase(); }
+
+    function compute(season) {
+        const names = Object.keys(season.picks);
+        const actual = season.actual || [];
+        const rows = Math.max(20, actual.length, ...names.map(n => season.picks[n].length));
+        const warnings = [];
+
+        // where each team really is in the table
+        const actualPos = {};
+        actual.forEach((t, i) => { const k = norm(t); if (k && !(k in actualPos)) actualPos[k] = i + 1; });
+        const repeated = actual.filter((t, i) => norm(t) && actual.findIndex(x => norm(x) === norm(t)) !== i);
+        if (repeated.length) warnings.push(`The Actual table lists ${[...new Set(repeated)].join(', ')} more than once.`);
+
+        // points for every pick, plus the points each team has earned in total
+        const teamPoints = {};
+        const people = names.map(name => {
+            const picks = season.picks[name];
+            const counts = {};
+            picks.forEach(t => { const k = norm(t); if (k) counts[k] = (counts[k] || 0) + 1; });
+            let total = 0;
+            const cells = [];
+            for (let r = 0; r < rows; r++) {
+                const team = String(picks[r] === undefined || picks[r] === null ? '' : picks[r]).trim();
+                const k = norm(team);
+                let pts = '';
+                if (k) {
+                    if (k in actualPos) {
+                        pts = POINTS_BY_DISTANCE[Math.abs((r + 1) - actualPos[k])] || 0;
+                        total += pts;
+                        teamPoints[k] = (teamPoints[k] || 0) + pts;
+                    } else {
+                        warnings.push(`${name}, position ${r + 1}: "${team}" isn't in the Actual table, so it scores nothing.`);
+                    }
+                }
+                cells.push({ team, pts, dup: !!(k && counts[k] > 1), medal: MEDAL_AT[pts] || '' });
+            }
+            return { name, cells, total };
+        });
+
+        // average predicted position of every team (lowest first)
+        const seen = {}, order = [];
+        people.forEach(p => p.cells.forEach((c, r) => {
+            const k = norm(c.team);
+            if (!k) return;
+            if (!seen[k]) { seen[k] = { team: c.team, sum: 0, n: 0 }; order.push(k); }
+            seen[k].sum += r + 1;
+            seen[k].n += 1;
+        }));
+        const average = order.map(k => ({ team: seen[k].team, avg: seen[k].sum / seen[k].n })).sort((a, b) => a.avg - b.avg);
+
+        // the live table with each team's total points across everyone's picks
+        const actualRows = [];
+        for (let r = 0; r < rows; r++) {
+            actualRows.push(actual[r] ? { team: actual[r], pts: teamPoints[norm(actual[r])] || 0 } : null);
+        }
+        return { names, rows, people, average, actualRows, warnings };
+    }
+
+    // red -> white -> green shading for the team totals (same as the sheet's colour scale)
+    function scaleColor(v, values) {
+        const s = values.slice().sort((a, b) => a - b);
+        const min = s[0], max = s[s.length - 1];
+        const mid = s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+        const lo = [230, 124, 115], md = [255, 255, 255], hi = [87, 187, 138];
+        const mix = (a, b, t) => a.map((x, i) => Math.round(x + (b[i] - x) * t));
+        let rgb;
+        if (v <= mid) rgb = (mid === min) ? md : mix(lo, md, (v - min) / (mid - min));
+        else rgb = mix(md, hi, (v - mid) / (max - mid));
+        return `rgb(${rgb.join(',')})`;
+    }
+
+    // ---------------------------------------------------------------
+    // 5. RENDERING
+    // ---------------------------------------------------------------
+    const seasonKeys = Object.keys(PREDICTIONS).sort().reverse();   // newest first
+    let currentSeason = seasonKeys[0];
+
+    function tableHTML(season) {
+        const m = compute(season);
+        const width = 46 + m.names.length * 160 + 172 + 164;
+        const scaleValues = m.actualRows.filter(Boolean).map(x => x.pts);
+
+        let html = `<div class="table-container"><table class="pr-table" style="min-width:${width}px;"><colgroup><col style="width:46px">`;
+        m.names.forEach(() => { html += '<col style="width:116px"><col style="width:44px">'; });
+        html += '<col style="width:116px"><col style="width:56px"><col style="width:116px"><col style="width:48px"></colgroup>';
+
+        html += '<thead><tr><th>Pos</th>';
+        m.names.forEach(n => { html += `<th colspan="2">${esc(n)}</th>`; });
+        html += '<th colspan="2">Average</th><th colspan="2">Actual</th></tr></thead><tbody>';
+
+        for (let r = 0; r < m.rows; r++) {
+            html += `<tr><td>${r + 1}</td>`;
+            m.people.forEach(p => {
+                const c = p.cells[r];
+                const teamClass = c.dup ? 'pr-dup' : (c.medal ? 'pr-' + c.medal : '');
+                html += `<td class="${teamClass}"${c.dup ? ' title="Picked more than once"' : ''}>${esc(c.team)}</td>`;
+                html += `<td class="pr-pts ${c.medal ? 'pr-' + c.medal : ''}">${esc(c.pts)}</td>`;
+            });
+            const a = m.average[r];
+            html += a ? `<td class="pr-avg">${esc(a.team)}</td><td class="pr-avg pr-pts">${a.avg.toFixed(2)}</td>` : '<td class="pr-avg"></td><td class="pr-avg"></td>';
+            const t = m.actualRows[r];
+            html += t ? `<td class="pr-act">${esc(t.team)}</td><td class="pr-scale" style="background-color:${scaleColor(t.pts, scaleValues)}">${t.pts}</td>` : '<td class="pr-act"></td><td class="pr-act"></td>';
+            html += '</tr>';
+        }
+
+        html += '<tr class="pr-total"><td>Total</td>';
+        m.people.forEach(p => { html += `<td colspan="2">${p.total}</td>`; });
+        html += '<td colspan="2"></td><td colspan="2"></td></tr></tbody></table></div>';
+
+        html += `<div class="pr-legend">Each pick scores by how many places it is from the team's real position: spot on = 100, 1 place out = 80, 2 out = 68, and so on down to 1.<br>
+            <span class="pr-chip gold">100</span><span class="pr-chip silver">80</span><span class="pr-chip bronze">68</span>
+            <span class="pr-chip dup">Red</span> = team picked more than once by the same person</div>`;
+        if (m.warnings.length) html += `<div class="pr-warn">${m.warnings.map(esc).join('<br>')}</div>`;
+        return html;
+    }
+
+    function pageHTML() {
+        const season = PREDICTIONS[currentSeason];
+        let html = '';
+        if (seasonKeys.length > 1) {
+            html += '<div class="pr-seasons">' + seasonKeys.map(k =>
+                `<button class="pr-season-btn ${k === currentSeason ? 'active' : ''}" data-season="${esc(k)}">${esc(k)}</button>`).join('') + '</div>';
+        }
+        html += `<h3 class="pr-title">${esc(currentSeason)} Predictions</h3>`;
+        if (season.subtitle) html += `<div class="pr-sub">${esc(season.subtitle)}</div>`;
+        return html + tableHTML(season);
+    }
+
+    // ---------------------------------------------------------------
+    // 6. WIRING  -  adds the Predictions tab after Records
+    // ---------------------------------------------------------------
+    const tabsEl = document.querySelector('.tabs-container');
+    const trackerEl = document.getElementById('tracker-content');
+    const recordsEl = document.getElementById('records-content');
+    if (!tabsEl || !trackerEl || typeof switchTab !== 'function') {
+        console.warn('Predictions add-on: paste it at the bottom of your script section, after switchTab is defined.');
+        return;
+    }
+
+    const btn = document.createElement('button');
+    btn.id = 'tab-predictions';
+    btn.className = 'tab-btn';
+    btn.textContent = 'Predictions';
+    tabsEl.appendChild(btn);
+
+    const pane = document.createElement('div');
+    pane.id = 'predictions-content';
+    pane.className = 'pr-wrap';
+    pane.style.display = 'none';
+    const anchor = recordsEl || trackerEl;
+    anchor.parentNode.insertBefore(pane, anchor.nextSibling);
+
+    function draw() { pane.innerHTML = pageHTML(); }
+
+    pane.addEventListener('click', e => {
+        const b = e.target.closest('.pr-season-btn');
+        if (b) { currentSeason = b.dataset.season; draw(); }
+    });
+
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        trackerEl.style.display = 'none';
+        if (recordsEl) recordsEl.style.display = 'none';
+        document.querySelectorAll('.lc-subtabs, .lc-cup').forEach(el => { el.style.display = 'none'; });   // cup add-on, if present
+        pane.style.display = 'block';
+        draw();
+    });
+
+    // Every other tab hides this page first, then runs your own switchTab as normal
+    const originalSwitchTab = switchTab;
+    switchTab = function () {
+        pane.style.display = 'none';
+        return originalSwitchTab.apply(this, arguments);
+    };
+
+})();
+
+    
 </body>
 </html>
